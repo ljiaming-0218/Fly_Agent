@@ -1,0 +1,108 @@
+name: fly-agent
+
+services:
+  mysql:
+    image: ${RAG_MYSQL_IMAGE:-mysql:8.4}
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${RAG_ROOT_PASSWORD:?Run rag/setup.ps1 to generate rag/.env}
+      MYSQL_DATABASE: ${RAG_DATABASE:-maintenance}
+      MYSQL_USER: ${RAG_USER:-maintenance}
+      MYSQL_PASSWORD: ${RAG_PASSWORD:?Run rag/setup.ps1 to generate rag/.env}
+    ports:
+      - "127.0.0.1:${RAG_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./rag/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=TCP -h 127.0.0.1 -u \"$$MYSQL_USER\" -D \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - middleware
+
+  # Chart images for render_chart. MinIO community edition is source-only now; docker/minio builds
+  # the last release. The S3 port must be reachable from users' browsers (chart links point here);
+  # the admin console stays on this computer only.
+  minio:
+    build: docker/minio
+    image: fly-agent-minio:RELEASE.2025-10-15T17-29-55Z
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
+    ports:
+      - "${MINIO_BIND:-0.0.0.0}:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    profiles: ["charts"]
+
+  # Official embedded-etcd/local-storage standalone layout, managed by Compose.
+  milvus-init:
+    image: ${KNOWLEDGE_MILVUS_IMAGE:-milvusdb/milvus:v3.0.6}
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'chown -R "$$(id -u milvus):$$(id -g milvus)" /var/lib/milvus'
+    volumes:
+      - milvus_data:/var/lib/milvus
+    profiles: ["knowledge"]
+
+  milvus:
+    image: ${KNOWLEDGE_MILVUS_IMAGE:-milvusdb/milvus:v3.0.6}
+    command: ["milvus", "run", "standalone"]
+    restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+      DEPLOY_MODE: STANDALONE
+    ports:
+      - "127.0.0.1:${KNOWLEDGE_MILVUS_PORT:-19530}:19530"
+      - "127.0.0.1:${KNOWLEDGE_MILVUS_HEALTH_PORT:-9091}:9091"
+    volumes:
+      - milvus_data:/var/lib/milvus
+      - ./docker/milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+    depends_on:
+      milvus-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 90s
+    profiles: ["knowledge"]
+
+  # Local web UI for browsing Milvus collections and records.
+  attu:
+    image: ${KNOWLEDGE_ATTU_IMAGE:-zilliz/attu:v3.0.2}
+    restart: unless-stopped
+    environment:
+      MILVUS_ADDRESS: "milvus:19530"
+    ports:
+      - "127.0.0.1:${ATTU_PORT:-3000}:3000"
+    volumes:
+      - attu_data:/data
+    depends_on:
+      milvus:
+        condition: service_healthy
+    profiles: ["knowledge"]
+
+volumes:
+  mysql_data:
+  minio_data:
+  milvus_data:
+  attu_data:
+    name: attu-data
+
+networks:
+  middleware:

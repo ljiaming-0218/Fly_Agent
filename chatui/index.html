@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatUI · JSON 抓取查看台</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/trace.css">
+  <link rel="stylesheet" href="/model-input.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="page-header">
+    <div class="brand"><div class="brand-icon">{ }</div><div>
+      <h1>ChatUI <span>JSON 抓取查看台</span></h1>
+      <p>在原有聊天网页发送消息，这里查看网关实际收到和返回的数据。</p>
+    </div></div>
+    <div class="header-actions">
+      <button id="pause" class="secondary">暂停刷新</button>
+      <button id="refresh" class="secondary">立即刷新</button>
+      <button id="start" class="primary">从现在开始抓取</button>
+    </div>
+  </header>
+  <section class="card capture-guide">
+    <div><span id="connection" class="status-chip" role="status">正在连接网关…</span><code id="gateway"></code></div>
+    <p>① 点击「从现在开始抓取」 → ② 在原有聊天网页新建对话并发消息 → ③ 在此逐次查看请求 / 响应。</p>
+    <small>每个 HTTP 请求单独记录；同一条聊天消息触发多次调用时，会显示多条。仅捕获经过本项目网关的请求。</small>
+  </section>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div class="session-bar">
+    <div><span class="eyebrow">LIVE CAPTURE</span><strong id="count">0 次请求</strong><button id="show-all" class="text-button">显示已保留记录</button></div>
+    <div class="view-options">
+      <label><input type="checkbox" id="follow" checked> 跟随最新</label>
+      <label><input type="checkbox" id="short"> 预览内容缩短至 50 字</label>
+      <label>请求 / 链路视图 <select id="view"><option value="json">格式化 JSON</option><option value="raw">原始正文 / SSE</option></select></label>
+    </div>
+  </div>
+  <section class="capture-layout">
+    <aside class="card capture-sidebar">
+      <label class="search-label" for="filter">请求记录</label>
+      <input id="filter" type="search" placeholder="筛选模型、路径、状态或来源">
+      <div id="records" class="record-list" aria-label="请求记录列表"></div>
+      <p id="list-empty" class="list-empty">等待新请求。请在原有聊天网页开始测试。</p>
+    </aside>
+    <div class="capture-detail">
+      <div class="detail-toolbar"><span id="selection">尚未选择请求</span><div class="detail-actions"><button id="full" class="primary" disabled>查看完整请求 / 响应</button><button id="preview" class="secondary" hidden>返回实时预览</button><button id="export" class="secondary" disabled>导出本次请求与响应</button></div></div>
+      <p id="display-status" class="display-status" role="status">实时预览 · 完整正文可按需加载，长正文分页显示。</p>
+      <details class="card field-guide" open>
+        <summary>聊天选项与请求字段 · 实际值 / 网关行为 / 模型限制</summary>
+        <p class="model-note">当前本地小模型不支持可靠切换思考开关。网关会转发 <code>thinking.type</code>，但关闭后仍可能返回 <code>reasoning_content</code>；收到参数不代表模型已执行。<code>reasoning_effort</code> 当前只接收、不生效。</p>
+        <div class="field-table-wrap"><table class="field-table">
+          <thead><tr><th>网页选项</th><th>本次实际收到</th><th>字段与处理说明</th></tr></thead>
+          <tbody>
+            <tr><td>快速 / 标准 / 深度 / 最大</td><td id="mode-value">等待请求</td><td>尚未取得原聊天网页的字段映射；不能仅凭按钮名称推断请求值。网关没有独立的四档模式字段；若网页通过其他参数组合实现，以实际请求为准。</td></tr>
+            <tr><td>思考开关</td><td id="thinking-value">等待请求</td><td><code>thinking: {"type": "enabled" | "disabled"}</code> → 上游 <code>think: true | false</code>。当前模型不支持可靠切换；省略表示没有显式开关指令。</td></tr>
+            <tr><td>强度下拉框（图中为“高”）</td><td id="effort-value">等待请求</td><td>若网页发送 <code>reasoning_effort</code>，会在左侧显示其原值；网关接受后忽略，不控制推理强度。截图与此字段的对应关系仍需真实抓包确认。</td></tr>
+          </tbody>
+        </table></div>
+        <p id="request-fields" class="request-fields">收到请求后列出顶层字段，不补造网页未发送的参数。</p>
+        <details class="parameter-details"><summary>查看本次参数（消息 / 附件正文见下方请求）</summary><pre id="request-parameters" class="parameter-code"></pre></details>
+        <p class="field-scope">以下处理说明针对 <code>/chat/completions</code> 与 <code>/v1/chat/completions</code>。字段缺失只代表该次网关入站请求未收到；原网页后台可能已经转换或移除选项。未知字段即使被网关拒绝，仍会保留在原始抓取中。</p>
+      </details>
+      <div class="inspectors">
+        <section class="card inspector">
+          <div class="panel-heading"><div><span class="direction request-direction">↑</span><h2>请求体（Java → 网关）</h2><span class="method">REQUEST</span></div><button id="copy-request" class="text-button" disabled>复制完整正文</button></div>
+          <div class="panel-meta"><span id="request-meta">等待网关接收请求</span></div>
+          <div id="roles" class="role-summary"></div>
+          <pre id="request-code" class="json-code" tabindex="0"></pre>
+          <nav id="request-pagination" class="pagination" aria-label="完整请求分页" hidden><button id="request-prev" class="secondary">上一页</button><span id="request-page" role="status"></span><button id="request-next" class="secondary">下一页</button></nav>
+        </section>
+        <section class="card inspector model-input">
+          <div class="panel-heading"><div><span class="direction model-direction">⇢</span><h2>发给大模型的完整输入</h2></div><button id="copy-model-input" class="text-button" disabled>复制</button></div>
+          <div class="panel-meta"><span id="model-input-meta">等待网关调用模型</span><select id="model-input-view" aria-label="模型输入视图"><option value="messages">按消息查看</option><option value="json">完整 JSON</option></select></div>
+          <div id="model-input-tabs" class="model-input-tabs" hidden></div>
+          <div id="model-input-body" class="model-input-body" tabindex="0"></div>
+        </section>
+        <section class="card inspector">
+          <div class="panel-heading"><div><span class="direction response-direction">↓</span><h2 id="response-title">最终完整响应 JSON</h2></div><button id="copy-response" class="text-button" disabled>复制最终 JSON</button></div>
+          <div class="panel-meta"><span id="response-meta">等待响应</span><span id="response-status" class="status-chip">—</span></div>
+          <pre id="response-code" class="json-code" tabindex="0"></pre>
+          <nav id="response-pagination" class="pagination" aria-label="完整响应分页" hidden><button id="response-prev" class="secondary">上一页</button><span id="response-page" role="status"></span><button id="response-next" class="secondary">下一页</button></nav>
+        </section>
+      </div>
+      <p id="capture-warning" class="capture-warning" role="status"></p>
+      <section class="card trace-panel" aria-labelledby="trace-title">
+        <div class="panel-heading"><div><h2 id="trace-title">中间请求 / 响应 · 工具调用链路</h2></div></div>
+        <p class="trace-description">历史模型响应 → 工具调用及参数 → 工具回传 → 网关与模型交互 → 当前模型响应。最右侧仅展示最终完整 JSON；原始响应和 SSE 分片可通过导出查看。</p>
+        <div class="trace-actions"><span id="trace-status" role="status">等待请求</span><button id="trace-full" class="secondary" disabled>加载完整链路</button><button id="copy-trace" class="text-button" disabled>复制完整链路</button></div>
+        <p id="trace-warning" class="capture-warning"></p>
+        <div id="trace-entries" class="trace-entries"></div>
+        <p class="trace-description">仅展示实际观察到的数据。Java / 业务侧工具结果需在后续请求的 <code>role=tool</code> 中回传后才能查看；不同 HTTP 请求不猜测归为同一会话，原始交互请在左侧切换记录。旧记录无法补抓上游数据。</p>
+      </section>
+    </div>
+  </section>
+  <footer id="retention">请求体面板在格式化 JSON 视图下显示完整请求（含全部 tools 和系统提示词，仅图片 base64 省略）。原始正文、完整查看、复制和导出保留原文。请求记录保存在网关内存中，页面刷新仍可查看；网关重启后清空。</footer>
+</main>
+</body>
+</html>
+

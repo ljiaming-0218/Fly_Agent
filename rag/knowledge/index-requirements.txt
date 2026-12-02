@@ -1,0 +1,3 @@
+# Official remote client; no Milvus Lite or model extra in the application env.
+pymilvus==3.0.3
+tokenizers==0.23.3

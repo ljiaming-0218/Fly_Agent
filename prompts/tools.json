@@ -1,0 +1,1860 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "calculator",
+      "description": "执行数学计算表达式，支持加减乘除、幂运算等。输入一个数学表达式字符串，返回计算结果",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "数学表达式，例如：2 + 3 * 4"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_current_time",
+      "description": "获取当前日期和时间，返回格式为 yyyy-MM-dd HH:mm:ss",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_airport_patrol_flight_count",
+      "description": "查询指定日期范围内当前工作空间各机场所选巡检指标，metrics支持架次、时长、里程和覆盖面积，支持机场名称或编码筛选；省略metrics时只统计架次。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "airportSn": {
+            "description": "可选机场编码，精确匹配；不得根据机场名称编造编码",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "可选机场名称，按名称包含此文本搜索；与机场编码同时传入时取交集",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "按机场统计所选指标：flightCount架次、flightDuration小时、distance公里、coverageArea平方公里；省略时保持架次查询",
+            "items": {
+              "enum": [
+                "flightCount",
+                "flightDuration",
+                "distance",
+                "coverageArea"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "sortBy": {
+            "description": "排名指标，必须包含在metrics；默认按metrics首项降序",
+            "enum": [
+              "flightCount",
+              "flightDuration",
+              "distance",
+              "coverageArea"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "排名数量，默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startDate",
+          "endDate"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_alarm_trend",
+      "description": "查询指定日期范围内当前工作空间的告警趋势，可按告警来源、机场或监控点、告警类型筛选，返回按日或按月的趋势数据。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "趋势分组：day 按日，month 按月；默认按日",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_alarm_type_analysis",
+      "description": "按告警类型分析指定日期范围内当前工作空间的告警数量和占比，可按机场或监控来源、设备筛选。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_algorithms",
+      "description": "分页查询系统共享算法库，支持算法名称、编码、分类、离线或实时检测模式、是否绑定地块筛选；可按 algorithmId 或 algorithmCode 查配置详情，total 是匹配算法总数；算法配置不代表模型已部署或正在运行。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "algorithmId": {
+            "description": "算法字典条目 ID，精确匹配，不是算法编码",
+            "type": "string"
+          },
+          "algorithmCode": {
+            "description": "算法编码，对应 alarm_type.dict_key，可供告警类型筛选使用；精确匹配",
+            "type": "string"
+          },
+          "name": {
+            "description": "算法中文名称包含搜索，例如车辆",
+            "type": "string"
+          },
+          "categoryId": {
+            "description": "算法大类字典 ID，按现有算法树 text_two 关联，精确匹配",
+            "type": "string"
+          },
+          "categoryName": {
+            "description": "算法大类名称包含搜索",
+            "type": "string"
+          },
+          "detectionMode": {
+            "description": "检测模式：0 离线、1 实时；匹配算法配置的逗号分隔多选模式",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "type": "string"
+          },
+          "landBinding": {
+            "description": "地块绑定类型：1 不绑定地块，2 绑定地块",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_devices",
+      "description": "查询当前工作空间已绑定机场和无人机，支持名称、编码、类型和在线状态筛选；可按编码查详情。状态来自 Redis 当前快照，缺失电量为未知。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "设备编码，精确匹配",
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "设备名称，按昵称或设备名称包含搜索",
+            "type": "string"
+          },
+          "domain": {
+            "description": "设备类型：0 无人机，3 机场",
+            "enum": [
+              0,
+              3
+            ],
+            "type": "integer"
+          },
+          "online": {
+            "description": "按 Redis 当前在线状态筛选",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_device_summary",
+      "description": "按 metrics 指定指标统计已绑定机场和无人机；total 总数、online 在线数、offline 离线数、byDomain 类型分布、byRunStatus 机场运行状态分布。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "deviceSn": {
+            "description": "设备编码，精确匹配",
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "设备名称，按昵称或设备名称包含搜索",
+            "type": "string"
+          },
+          "domain": {
+            "description": "设备类型：0 无人机，3 机场",
+            "enum": [
+              0,
+              3
+            ],
+            "type": "integer"
+          },
+          "metrics": {
+            "description": "必填：total 总数、online 在线数、offline 离线数、byDomain 按类型统计、byRunStatus 机场运行状态分布，仅选择用户要求的指标",
+            "items": {
+              "enum": [
+                "total",
+                "online",
+                "offline",
+                "byDomain",
+                "byRunStatus"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "metrics"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_flight_tasks",
+      "description": "分页查询实际排期任务或按 taskId 查详情，支持机场、日期、计划、任务名称和执行状态；返回关联飞行记录编号。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配，不得根据名称编造",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索；与机场编码同时提供时取交集",
+            "type": "string"
+          },
+          "taskName": {
+            "description": "所属飞行计划名称包含搜索",
+            "type": "string"
+          },
+          "planId": {
+            "description": "所属飞行计划 ID",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "排期子任务 ID，精确匹配",
+            "type": "string"
+          },
+          "status": {
+            "description": "排期状态：1 待执行、2 飞行中、3 已完成、4 失败、5 取消、6 暂停、7 未飞行",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "type": "integer"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_task_execution_statistics",
+      "description": "按实际排期任务统计所选 metrics，可按日期或机场分组、排序；完成率为已完成任务数除以筛选范围内全部排期任务数，不使用固定每日目标。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配，不得根据名称编造",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索；与机场编码同时提供时取交集",
+            "type": "string"
+          },
+          "taskName": {
+            "description": "所属飞行计划名称包含搜索",
+            "type": "string"
+          },
+          "planId": {
+            "description": "所属飞行计划 ID",
+            "type": "string"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "必填：plannedCount 排期总数、completedCount 完成、failedCount 失败、cancelledCount 取消、waitingCount 待执行、executingCount 飞行中、pausedCount 暂停、unexecutedCount 未飞行、completionRate 完成率百分比，仅选择用户要求的指标",
+            "items": {
+              "enum": [
+                "plannedCount",
+                "completedCount",
+                "failedCount",
+                "cancelledCount",
+                "waitingCount",
+                "executingCount",
+                "pausedCount",
+                "unexecutedCount",
+                "completionRate"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "groupBy": {
+            "description": "分组：none 汇总、day 按计划执行日期、airport 按机场；默认 none",
+            "enum": [
+              "none",
+              "day",
+              "airport"
+            ],
+            "type": "string"
+          },
+          "sortBy": {
+            "description": "排序：group 按分组升序，其他指标按降序；排序指标须同时包含在 metrics；默认 group",
+            "enum": [
+              "group",
+              "plannedCount",
+              "completedCount",
+              "failedCount",
+              "completionRate"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "metrics"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_alarm_records",
+      "description": "分页查询告警或按 recordId 查本地详情，支持时间、来源、设备名称或编码、类型、清除状态及关联飞行记录筛选。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "recordId": {
+            "description": "本系统告警记录 ID，也是上报处置平台使用的事件编号，精确匹配",
+            "type": "string"
+          },
+          "deviceSn": {
+            "description": "来源设备编码，精确匹配",
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源机场或监控点名称，包含搜索",
+            "type": "string"
+          },
+          "sourceType": {
+            "description": "来源：1 机场，2 监控",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "alarmType": {
+            "description": "告警类型编码，精确匹配，不得根据中文名称编造编码",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "告警类型中文名称包含搜索，例如车辆；与类型编码同时传入时取交集",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "关联飞行记录编号",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "关联照片编号，查询该照片的告警及标注",
+            "type": "string"
+          },
+          "status": {
+            "description": "告警状态：0 未处理，1 已清除",
+            "enum": [
+              0,
+              1
+            ],
+            "type": "integer"
+          },
+          "pushStatus": {
+            "description": "上报状态：0 未上报，1 已上报",
+            "enum": [
+              0,
+              1
+            ],
+            "type": "integer"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_event_records",
+      "description": "分页查询已成功上报事件或按 recordId（上报编号）/eventId（来源检测编号）查本地详情，支持上报时间、来源、设备、等级、处置状态及是否逾期；仅返回本地已同步状态，不实时请求第三方。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "recordId": {
+            "description": "本系统告警记录 ID，也是上报处置平台使用的事件编号，精确匹配",
+            "type": "string"
+          },
+          "deviceSn": {
+            "description": "来源设备编码，精确匹配",
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源机场或监控点名称，包含搜索",
+            "type": "string"
+          },
+          "sourceType": {
+            "description": "来源：1 机场，2 监控",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "alarmType": {
+            "description": "告警类型编码，精确匹配，不得根据中文名称编造编码",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "告警类型中文名称包含搜索，例如车辆；与类型编码同时传入时取交集",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "关联飞行记录编号",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "关联照片编号，查询该照片的告警及标注",
+            "type": "string"
+          },
+          "eventId": {
+            "description": "来源平台的检测事件编号，对应 event_id；上报处置平台的事件编号应使用 recordId，两者不同",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0 研判、1 一般、2 紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "第三方事件状态编码，例如 90 已作废、99 已办结，其他编码使用系统返回值",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成：截止时间已过且非已作废、已办结",
+            "type": "boolean"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_flight_records",
+      "description": "分页查询实际飞行记录或按 jobId 查详情，支持机场、创建日期、名称、任务编号及执行状态；返回时长、里程、错误码、媒体计数和已有回放地址。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配，不得根据名称编造",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索；与机场编码同时提供时取交集",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "实际飞行记录编号，精确匹配",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "关联排期子任务 ID",
+            "type": "string"
+          },
+          "name": {
+            "description": "飞行记录名称包含搜索",
+            "type": "string"
+          },
+          "status": {
+            "description": "飞行记录状态：1 待执行、2 执行中、3 成功、4 取消、5 失败、6 暂停、99 未飞行、-1 未知；与排期任务状态不同",
+            "enum": [
+              -1,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              99
+            ],
+            "type": "integer"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_media_records",
+      "description": "分页查询媒体或按 fileId 查详情，支持机场、飞行记录、入库日期、名称、媒体类型；经纬度同时提供时查询拍摄视野覆盖该点的照片。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配，不得根据名称编造",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索；与机场编码同时提供时取交集",
+            "type": "string"
+          },
+          "jobId": {
+            "description": "实际飞行记录编号，精确匹配",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "媒体文件编号，精确匹配",
+            "type": "string"
+          },
+          "name": {
+            "description": "媒体文件名称包含搜索",
+            "type": "string"
+          },
+          "mediaType": {
+            "description": "媒体类型：0 普通照片、1 全景照片、2 视频、3 其他",
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "lng": {
+            "description": "查询点经度，需同时提供纬度",
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "lat": {
+            "description": "查询点纬度，匹配照片拍摄视野",
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_device_health",
+      "description": "分页查询当前工作空间设备 HMS 健康消息，支持设备名称、编码、日期、等级和是否未读；返回匹配总数，不修改已读状态。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认 1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页数量，默认 20，最多 100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "设备编码，精确匹配",
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "设备名称，按昵称或设备名称包含搜索",
+            "type": "string"
+          },
+          "startDate": {
+            "description": "开始日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期 yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "none明细（默认）、device按设备计数、level按等级计数，分组按消息数降序",
+            "enum": [
+              "none",
+              "device",
+              "level"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "description": "HMS 消息等级，使用系统返回的等级码",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unread": {
+            "description": "仅查询未读或已读健康消息，不修改已读状态",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_event_count",
+      "description": "按上报时间统计已成功上报事件数量，支持设备、算法、等级、处置状态及逾期筛选；groupBy=device/source时返回排名。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "none汇总（默认），device按来源设备排名，source按来源统计",
+            "enum": [
+              "none",
+              "device",
+              "source"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "排名返回数量，默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startDate",
+          "endDate"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_event_disposal_analysis",
+      "description": "按告警类型分析指定日期范围内形成事件的逾期、处置中和处置完成数量。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_event_disposal_status",
+      "description": "统计指定日期范围内形成事件的逾期、处置中和处置完成数量。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_event_trend",
+      "description": "查询指定日期范围内当前工作空间形成事件的趋势，按成功推送时间统计，支持按日或按月分组。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "趋势分组：day 按日，month 按月；默认按日",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_waylines",
+      "description": "查询航线、所属机场、父航线和分段，支持名称、编码、类型和状态筛选；includePoints=true 时返回航点详情。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索",
+            "type": "string"
+          },
+          "waylineId": {
+            "description": "实际航线编码",
+            "type": "string"
+          },
+          "parentWaylineId": {
+            "description": "逻辑父航线编码；查询其全部分段",
+            "type": "string"
+          },
+          "name": {
+            "description": "航线名称包含搜索",
+            "type": "string"
+          },
+          "type": {
+            "description": "航线类型码，以查询结果为准",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "description": "航线业务状态码，以查询结果为准",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "includePoints": {
+            "description": "是否返回完整航点，默认false",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_flight_plans",
+      "description": "查询主飞行计划的状态、周期规则、执行日期、航线和算法配置；区别于排期子任务。日期筛选与计划有效期相交。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索",
+            "type": "string"
+          },
+          "planId": {
+            "description": "主计划ID",
+            "type": "string"
+          },
+          "name": {
+            "description": "计划名称包含搜索",
+            "type": "string"
+          },
+          "waylineId": {
+            "description": "关联航线编码",
+            "type": "string"
+          },
+          "status": {
+            "description": "主计划状态：1进行中、2已完成、3已暂停",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "planType": {
+            "description": "周期类型：1立即、2单次、3连续、4每天、5每周、6每月、7自定义",
+            "maximum": 7,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "startDate": {
+            "description": "开始日期，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_task_applications",
+      "description": "查询任务申请及审批意见、当前执行阶段，支持编号、部门、申请人、紧急程度、流程状态和创建日期。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "applicationId": {
+            "description": "任务申请ID",
+            "type": "string"
+          },
+          "applyNo": {
+            "description": "申请编号，精确匹配",
+            "type": "string"
+          },
+          "name": {
+            "description": "任务名称包含搜索",
+            "type": "string"
+          },
+          "department": {
+            "description": "申请部门名称包含搜索",
+            "type": "string"
+          },
+          "applicant": {
+            "description": "申请人姓名包含搜索",
+            "type": "string"
+          },
+          "urgency": {
+            "description": "紧急程度编码，以系统返回值为准",
+            "type": "string"
+          },
+          "status": {
+            "description": "申请状态：1待提交、2审批中、3通过、4驳回、5撤回、6取消",
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "currentStep": {
+            "description": "当前执行阶段",
+            "enum": [
+              "submit_approval",
+              "platform_review",
+              "route_schedule",
+              "route_execution",
+              "task_completion",
+              "task_archive"
+            ],
+            "type": "string"
+          },
+          "startDate": {
+            "description": "开始日期，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_areas",
+      "description": "查询地块目录、坐标所属地块或机场绑定范围；view=areas 查询地块，view=airportBindings 查询机场绑定 GeoJSON 范围，includeGeometry 控制完整几何返回。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "airportSn": {
+            "description": "机场编码，精确匹配",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "机场名称包含搜索",
+            "type": "string"
+          },
+          "view": {
+            "description": "areas地块目录（默认），airportBindings机场绑定范围",
+            "enum": [
+              "areas",
+              "airportBindings"
+            ],
+            "type": "string"
+          },
+          "areaId": {
+            "description": "地块目录ID，仅view=areas使用",
+            "type": "string"
+          },
+          "name": {
+            "description": "地块名称包含搜索，仅view=areas使用",
+            "type": "string"
+          },
+          "areaType": {
+            "description": "区域类型编码",
+            "type": "string"
+          },
+          "type": {
+            "description": "地块分类编码",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "是否启用",
+            "type": "boolean"
+          },
+          "includeGeometry": {
+            "description": "返回完整GeoJSON，默认false",
+            "type": "boolean"
+          },
+          "lng": {
+            "description": "经度，需同时提供纬度",
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "lat": {
+            "description": "纬度，需同时提供经度",
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_cameras",
+      "description": "查询本地同步的监控点，支持名称、编号、分类、区域、在线状态筛选；状态为本地同步快照，不触发同步或刷新取流链接。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "description": "监控点名称包含搜索",
+            "type": "string"
+          },
+          "cameraCode": {
+            "description": "监控点唯一编号",
+            "type": "string"
+          },
+          "type": {
+            "description": "分类编码",
+            "type": "string"
+          },
+          "regionCode": {
+            "description": "区域编码",
+            "type": "string"
+          },
+          "treeCode": {
+            "description": "资源树编码",
+            "type": "string"
+          },
+          "cameraStatus": {
+            "description": "同步的在线状态码，以查询结果为准",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_flight_precheck",
+      "description": "按机场编码查询系统下发前置校验：在线、空闲、无人机电量和电池循环次数；只检查当前状态，不创建或下发任务。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "airportSn": {
+            "description": "必填机场编码；先用设备查询解析名称，不得编造编码",
+            "type": "string"
+          }
+        },
+        "required": [
+          "airportSn"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_issue_history",
+      "description": "按五位小数告警坐标、算法编码和照片入库日期查询问题历史，按照片聚合告警标签；相近位置记录不等于确认同一现实事件。",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，默认1",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pageSize": {
+            "description": "每页默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "lng": {
+            "description": "经度，需同时提供纬度",
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "lat": {
+            "description": "纬度，需同时提供经度",
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "alarmType": {
+            "description": "必填算法编码；中文名称先查询算法库",
+            "type": "string"
+          },
+          "startDate": {
+            "description": "开始日期，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，包含当天",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lng",
+          "lat",
+          "alarmType",
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_patrol_summary",
+      "description": "查询日期范围内的巡检汇总，仅查询 metrics 指定的指标，支持按机场名称搜索或机场编码筛选。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "airportSn": {
+            "description": "可选机场编码，精确匹配；不得根据机场名称编造编码",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "可选机场名称，按名称包含此文本搜索；与机场编码同时传入时取交集",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "必填，仅选择用户要求的指标：flightCount 架次、flightDuration 小时、photoCount 全部照片、normalPhotoCount 普通照片、panoramaCount 全景照片、videoCount 视频、airportCount 机场数、distance 公里、coverageArea 平方公里；不会默认查询全部",
+            "items": {
+              "enum": [
+                "flightCount",
+                "flightDuration",
+                "photoCount",
+                "normalPhotoCount",
+                "panoramaCount",
+                "videoCount",
+                "airportCount",
+                "distance",
+                "coverageArea"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startDate",
+          "endDate",
+          "metrics"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_patrol_trend",
+      "description": "查询日期范围内 metrics 指定的每日巡检趋势，支持机场名称或编码筛选；只返回趋势数据，不生成图表。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "airportSn": {
+            "description": "可选机场编码，精确匹配；不得根据机场名称编造编码",
+            "type": "string"
+          },
+          "airportName": {
+            "description": "可选机场名称，按名称包含此文本搜索；与机场编码同时传入时取交集",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "必填，仅选择用户要求的指标：flightCount 架次、flightDuration 小时、photoCount 全部照片、normalPhotoCount 普通照片、panoramaCount 全景照片、videoCount 视频、airportCount 机场数、distance 公里、coverageArea 平方公里；不会默认查询全部",
+            "items": {
+              "enum": [
+                "flightCount",
+                "flightDuration",
+                "distance",
+                "coverageArea"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startDate",
+          "endDate",
+          "metrics"
+        ]
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "query_valid_alarm_count",
+      "description": "按发生时间统计有效告警数量，支持设备名称、算法名称、等级、状态及是否逾期筛选；groupBy=device/source时返回按数量降序的排名。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "description": "开始日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "endDate": {
+            "description": "结束日期，yyyy-MM-dd，包含当天",
+            "format": "date",
+            "type": "string"
+          },
+          "alarmTypeName": {
+            "description": "算法中文名称包含搜索",
+            "type": "string"
+          },
+          "eventStatus": {
+            "description": "事件处置状态编码",
+            "type": "string"
+          },
+          "eventLevel": {
+            "description": "事件等级：0研判1一般2紧急",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "type": "string"
+          },
+          "deviceName": {
+            "description": "来源设备名称包含搜索",
+            "type": "string"
+          },
+          "eventOverdue": {
+            "description": "是否逾期未完成，排除90已作废和99已办结",
+            "type": "boolean"
+          },
+          "sourceType": {
+            "description": "告警来源：1 机场，2 监控；不填查询全部来源",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "deviceSn": {
+            "description": "可选机场编码或监控点编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "alarmType": {
+            "description": "可选告警类型编码，多个值使用逗号分隔",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "none汇总（默认），device按来源设备排名，source按来源统计",
+            "enum": [
+              "none",
+              "device",
+              "source"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "排名返回数量，默认20，最多100",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startDate",
+          "endDate"
+        ]
+      }
+    }
+  }
+]

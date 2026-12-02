@@ -1,0 +1,41 @@
+{
+  "tool": {
+    "type": "function",
+    "function": {
+      "name": "search_knowledge",
+      "description": "检索已批准的 DJI 上云 API 网页知识，当前包含产品支持。search 为 Milvus 稠密 + Python BM25 的 RRF 融合；list 为完整批准语料的分页读取。返回原文、每块的 source_label 来源名称、source_text 定位片段、source_url 原文地址、rrf_score 融合分数、sources_markdown、内部 chunk_id、版本和降级信息。完整来源链接由后端统一拼接输出。list 无融合分数。网关本地执行，不转发 Java。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "search",
+              "list"
+            ],
+            "default": "search"
+          },
+          "chapter": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        }
+      }
+    }
+  }
+}

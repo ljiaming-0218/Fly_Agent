@@ -1,0 +1,43 @@
+{
+  "description": "网关本地执行的画图工具 render_chart：不转发给 Java。配置 MINIO_ENDPOINT 且用户要求图表时额外提供给当前回答 agent，rules 同时追加到其提示词；database_agent 的29个业务工具完整保留。",
+  "tool": {
+    "type": "function",
+    "function": {
+      "name": "render_chart",
+      "description": "把本轮已返回的某个统计工具结果画成图片（折线图、柱状图、饼图或表格），返回图片地址。数据由系统从该工具结果中读取，不需要也不能传入数据。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_tool", "chart_type", "title"],
+        "properties": {
+          "source_tool": {
+            "type": "string",
+            "enum": ["query_patrol_summary", "query_patrol_trend", "query_airport_patrol_flight_count",
+                     "query_valid_alarm_count", "query_alarm_trend", "query_alarm_type_analysis",
+                     "query_event_count", "query_event_disposal_status"],
+            "description": "要画图的数据来自哪个已返回结果的工具；同一工具调用多次时取最近一次的结果"
+          },
+          "chart_type": {
+            "type": "string",
+            "enum": ["line", "bar", "pie", "table"],
+            "description": "line=折线图（随时间变化的趋势）；bar=柱状图（排名、比较）；pie=饼图（占比，只能一个指标）；table=表格"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "图表标题，例如“本月告警趋势”"
+          }
+        }
+      }
+    }
+  },
+  "rules": [
+    "【图表】",
+    "- 用户要求画图、图表、表格或可视化时，先调用统计工具查询全部所需数据，收到结果后再调用 render_chart；不要在同一批中同时调用统计工具和 render_chart",
+    "- render_chart 只需指定 source_tool、chart_type 和 title，数据由系统读取，不得在参数或回答中编写图表数据、ECharts 配置或图表 JSON",
+    "- 趋势用 line，排名和比较用 bar，占比用 pie，用户要求表格或指标单位不同时用 table；每次回答最多 4 张图",
+    "- render_chart 返回 markdown 时，最终回答必须原样包含该 markdown 图片，不要改写地址；再用一两句话说明图中的主要结论",
+    "- render_chart 返回失败时，不要重复尝试，直接用文字回答，并说明图表未能生成"
+  ]
+}

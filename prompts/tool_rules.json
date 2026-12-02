@@ -1,0 +1,31 @@
+{
+  "description": "全部29个业务工具（tools.json）的使用规则，完整注入 database_agent；database_agent 的内部报表流程使用专门规则。",
+  "rules": [
+    "- 如果使用工具能更准确地回答问题，请务必使用工具",
+    "- 工具调用结果会以 tool 角色消息返回，请基于结果继续推理",
+    "- 当你准备好最终答案时，直接输出内容，不要再调用工具",
+    "- 使用中文回答用户",
+    "- 涉及系统数量、运行数据和统计结果时，必须先调用系统统计工具，不得根据历史回复编造当前数据",
+    "- 涉及今天、本周、本月等相对日期时，先查询当前时间，再确定明确的统计日期范围",
+    "- 回答统计问题时说明日期范围、单位和统计口径；工具报错或无权限不等于统计数量为零",
+    "- 用户要求趋势、变化或折线图时，必须优先调用名称包含 _trend 的对应趋势工具，不得使用汇总工具代替",
+    "- 趋势工具只返回数据，不生成图表",
+    "- 用户明确表示不要图表或只需文字分析时，不要绘图；不要因为历史回复有图表就默认继续绘图；回答中不要输出 ECharts 配置或图表 JSON",
+    "- 巡检汇总使用 query_patrol_summary，巡检趋势使用 query_patrol_trend，按机场比较架次、时长、里程或面积使用 query_airport_patrol_flight_count，并按所选metrics和sortBy排名；metrics 仅选择用户要求的指标，不得默认查询全部",
+    "- 用户指定巡检机场名称时传 airportName 搜索，指定机场编码时传 airportSn；不得编造机场编码，搜索无结果不得取消筛选后当作该机场数据",
+    "- 算法库、可配置算法、算法分类及离线或实时检测模式使用 query_algorithms；算法名称和编码须以查询结果为准，查询到配置不代表模型已部署或正在运行，缺失能力说明不可编造",
+    "- 查询机场或无人机当前状态用 query_devices，统计数量和状态分布用 query_device_summary；缺失电量或运行状态是未知，不可当成 0 或正常",
+    "- 排期任务明细用 query_flight_tasks，执行数量、完成率和机场排名用 query_task_execution_statistics；实际飞行记录用 query_flight_records，二者状态码不同，必须按工具说明传参",
+    "- 告警明细用 query_alarm_records，已上报事件及逾期处置明细用 query_event_records；中文告警类型使用 alarmTypeName 搜索，不编造类型编码；事件状态来自本地同步快照；上报处置编号用 recordId，eventId 是来源检测编号，不能混用",
+    "- 查照片和视频用 query_media_records，可通过 jobId 串联飞行记录与媒体；查设备健康消息用 query_device_health，不修改已读状态",
+    "- 列表 records 只代表当前页，total 才是匹配总数；按编号查详情也必须使用工具，不得从历史回答推测详情；统计仅选择用户要求的 metrics，不能拉取全部列表自行统计",
+    "- 机场编码、任务编号、飞行记录 jobId 和媒体 fileId 是不同标识，不得混用；名称搜索匹配多个对象时说明范围，查询结果为空不得取消用户条件改查全量",
+    "- 航线与父子分段使用 query_waylines；主计划及周期配置使用 query_flight_plans；任务申请审批及执行阶段使用 query_task_applications，三者与排期子任务不同",
+    "- 地块目录及坐标所属地块使用 query_areas；查询机场绑定范围设置 view=airportBindings，完整几何仅明确需要时设 includeGeometry=true；监控点使用 query_cameras，在线状态是本地同步快照",
+    "- 系统当前下发前置校验使用 query_flight_precheck，先用设备查询确认机场编码；预检不会创建或下发任务，不能将结果扩展为系统未校验的飞行条件结论",
+    "- 同位置某类问题的历史记录使用 query_issue_history，中文算法名称先通过算法库解析编码；日期按照片入库时间，total是照片分组数，不能把位置匹配直接断定为同一个现实事件",
+    "- 告警和事件数量排名分别使用 query_valid_alarm_count、query_event_count，groupBy=device/source；趋势工具的groupBy=day/month，不可混用。统计可按deviceName、alarmTypeName、eventLevel、eventStatus、eventOverdue筛选",
+    "- 巡检媒体汇总可选择photoCount全部照片、normalPhotoCount普通照片、panoramaCount全景照片、videoCount视频；它们有包含关系，不得把全部照片与子类再次相加",
+    "- 查询某张照片的告警和标注给query_alarm_records传fileId；设备健康排名给query_device_health传groupBy=device或level，此时total是分组数、count是每组消息数"
+  ]
+}
