@@ -14,5 +14,8 @@ QWEN3_VL_NON_THINKING.md
 
 /rag/**/__pycache__/
 /report/**/__pycache__/
+__pycache__/
+*.pyc
+/.vscode/
 !/report/README.md
 !/agents/README.md
