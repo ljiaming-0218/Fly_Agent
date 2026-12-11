@@ -40,7 +40,38 @@ services:
       - minio_data:/data
     profiles: ["charts"]
 
-  # Official embedded-etcd/local-storage standalone layout, managed by Compose.
+  # Dedicated etcd. Milvus 3.0.6 can panic at startup ("etcdserver: leader changed")
+  # when its embedded etcd elects a leader while Milvus is reading metadata.
+  # A separate, healthchecked etcd service removes that startup race.
+  etcd:
+    image: ${KNOWLEDGE_ETCD_IMAGE:-quay.io/coreos/etcd:v3.5.33}
+    user: "0:0"
+    command:
+      - etcd
+      - --name=default
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://0.0.0.0:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://127.0.0.1:2380
+      - --initial-cluster=default=http://127.0.0.1:2380
+      - --initial-cluster-state=new
+      - --heartbeat-interval=100
+      - --election-timeout=1000
+      - --quota-backend-bytes=4294967296
+      - --auto-compaction-mode=revision
+      - --auto-compaction-retention=1000
+    volumes:
+      - etcd_data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    profiles: ["knowledge"]
+
+  # Fix ownership of the local-storage volume before Milvus starts.
   milvus-init:
     image: ${KNOWLEDGE_MILVUS_IMAGE:-milvusdb/milvus:v3.0.6}
     user: "0:0"
@@ -60,9 +91,8 @@ services:
     security_opt:
       - seccomp:unconfined
     environment:
-      ETCD_USE_EMBED: "true"
-      ETCD_DATA_DIR: /var/lib/milvus/etcd
-      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      ETCD_USE_EMBED: "false"
+      ETCD_ENDPOINTS: "http://etcd:2379"
       COMMON_STORAGETYPE: local
       DEPLOY_MODE: STANDALONE
     ports:
@@ -70,8 +100,9 @@ services:
       - "127.0.0.1:${KNOWLEDGE_MILVUS_HEALTH_PORT:-9091}:9091"
     volumes:
       - milvus_data:/var/lib/milvus
-      - ./docker/milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
     depends_on:
+      etcd:
+        condition: service_healthy
       milvus-init:
         condition: service_completed_successfully
     healthcheck:
@@ -101,6 +132,10 @@ volumes:
   mysql_data:
   minio_data:
   milvus_data:
+  # Metadata was migrated from the old embedded etcd data directory.
+  etcd_data:
+    external: true
+    name: fly-agent-etcd-data
   attu_data:
     name: attu-data
 

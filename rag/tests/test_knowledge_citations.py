@@ -63,7 +63,7 @@ class CitationTests(unittest.TestCase):
         row = {"chunk_id": "a", "source_url": "https://example.com/p", "source_label": "显示名称",
                "source_text": ""}
         self.assertEqual(attach_source_links([row]), [row])
-        self.assertIn("[显示名称](https://example.com/p)", sources_markdown([row]))
+        self.assertIn("显示名称](https://example.com/p)", sources_markdown([row]))
         self.assertIn("链接至页面", sources_markdown([row]))
 
     def test_stored_locator_survives_subset_and_mixed_raw_field_exports(self):
@@ -82,11 +82,27 @@ class CitationTests(unittest.TestCase):
         rows[0]["rrf_score"] = 1 / 61 + 1 / 62
         text = with_sources("相机编码为 165-0-7。\n\n## 来源\n\n旧链接 chunk_id: **product-79** RRF：99", rows)
         self.assertTrue(text.startswith("相机编码为 165-0-7。"))
-        self.assertEqual(text.count("## 来源"), 1)
-        self.assertIn("RRF：0.032522", text)
+        self.assertEqual(text.count("来源："), 1)
+        self.assertNotIn("RRF", text)
         self.assertNotIn("product-79", text)
         self.assertNotIn("旧链接", text)
         self.assertNotIn("99", text)
+
+    def test_source_lines_use_document_chapter_section_path(self):
+        base = {"source_url": "https://example.com/dm", "source_anchor": "impl", "chapter": "设备管理",
+                "heading_path": ["设备管理", "接口详细实现"], "source_label": "接口详细实现"}
+        rows = [{**base, "chunk_id": "a", "source_text": "one"}, {**base, "chunk_id": "b", "source_text": "two"},
+                {"chunk_id": "c", "source_url": "https://example.com/ps", "chapter": "产品支持",
+                 "heading_path": ["产品支持", "格式说明"], "source_label": "Matrice 5TD",
+                 "table_no": 1, "row_start": 3, "row_end": 3, "source_text": "m5td"}]
+        text = sources_markdown(rows)
+        self.assertEqual(text.split("\n\n"), [
+            "来源：[DJI 上云 API 文档 / 设备管理 / 接口详细实现](https://example.com/dm#impl:~:text=one)"
+            "（[片段2](https://example.com/dm#impl:~:text=two)）",
+            "来源：[DJI 上云 API 文档 / 产品支持 / 格式说明 / Matrice 5TD / 表1 第3行](https://example.com/ps#:~:text=m5td)"])
+        self.assertNotIn("RRF", text)
+        model_reply = "答案。\n\n来源：DJI 上云 API 文档 / 设备管理 / 模型自己写的"
+        self.assertEqual(with_sources(model_reply, rows[:1]), "答案。\n\n" + sources_markdown(rows[:1]))
 
     def test_empty_results_and_list_mode_do_not_fabricate_scores(self):
         self.assertEqual(with_sources("未找到资料", []), "未找到资料")

@@ -79,13 +79,21 @@ class BM25Index:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise IndexingError(f"BM25 索引无效：{path}") from exc
 
-    def search(self, query: str, limit: int = 20) -> list[dict]:
+    def search(self, query: str, limit: int = 20,
+               allowed_ids: set[str] | None = None) -> list[dict]:
         if limit <= 0 or not self.average:
             return []
+        allowed = None
+        if allowed_ids is not None:
+            allowed = {index for index, chunk_id in enumerate(self.ids) if chunk_id in allowed_ids}
+            if not allowed:
+                return []
         scores = defaultdict(float)
-        count = len(self.ids)
+        count = len(allowed) if allowed is not None else len(self.ids)
         for term in set(tokenize(query)):
             postings = self.postings.get(term, [])
+            if allowed is not None:
+                postings = [[index, frequency] for index, frequency in postings if index in allowed]
             if not postings:
                 continue
             idf = math.log1p((count - len(postings) + 0.5) / (len(postings) + 0.5))
