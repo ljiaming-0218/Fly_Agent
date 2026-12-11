@@ -116,7 +116,7 @@ def approved_records(path: Path) -> list[dict]:
         record = {key: entry.get(key) for key in (
             "chunk_id", "parent_record_id", "chapter", "source_url", "source_anchor",
             "heading_path", "table_no", "row_start", "row_end", "source_snapshot_sha256", "aliases",
-            "source_label", "source_text")}
+            "source_label", "source_text", "kind", "asset_id", "extraction_method", "figures")}
         record.update(content=text, content_sha256=content_hash,
                       raw_fields=entry.get("raw_fields", []), review_status="approved")
         records.append(record)

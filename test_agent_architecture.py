@@ -144,13 +144,16 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.calls), 1)
             sent = self.calls[0]["messages"]
             self.assertIn("记住名字小明", sent[0]["content"])
-            self.assertEqual(sent[1:-1], history[1:-1])
+            # The routing reminder follows the history so long answers cannot derail the JSON.
+            self.assertEqual(sent[-1]["role"], "system")
+            self.assertIn("现在只做路由", sent[-1]["content"])
+            self.assertEqual(sent[1:-2], history[1:-1])
             if model == "local-test":
-                self.assertEqual(sent[-1]["images"], ["A" * 40])
+                self.assertEqual(sent[-2]["images"], ["A" * 40])
             else:
-                self.assertEqual(sent[-1], history[-1])
+                self.assertEqual(sent[-2], history[-1])
 
-    async def test_super_missing_or_empty_answer_fails_without_second_call(self):
+    async def test_super_missing_or_empty_answer_retries_once_then_fails(self):
         for model in ("local-test", "remote-test"):
             for content in (None, "", "  ", 123):
                 self.calls.clear()
@@ -158,7 +161,10 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
                 response = await self.post(model=model)
                 self.assertEqual(response.status_code, 502, response.text)
                 self.assertIn("invalid_agent_intent", response.text)
-                self.assertEqual(len(self.calls), 1)
+                # One normal attempt plus one retry with a cleaned routing prompt.
+                # A non-string answer must stay invalid instead of being stringified.
+                self.assertEqual(len(self.calls), 2)
+                self.assertFalse(any(self.tool_names(call) for call in self.calls))
 
     async def test_super_json_format_and_generation_options(self):
         self.reply = '{"answer":"你好"}'
@@ -172,8 +178,9 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
             options = payload.get("options", payload)
             self.assertEqual(options["temperature"], 0.7)
             self.assertEqual(options["top_p"], 0.8)
-            self.assertEqual(options["num_predict" if model == "local-test" else "max_tokens"], 2048)
-            self.assertIn("content 必须是合法 JSON 对象的字符串", payload["messages"][0]["content"])
+            # Routing may also write the whole answer; keep enough room for valid JSON.
+            self.assertEqual(options["num_predict" if model == "local-test" else "max_tokens"], 4096)
+            self.assertIn("content 必须是合法 json 对象的字符串", payload["messages"][0]["content"])
 
     async def test_super_stop_is_applied_to_final_answer(self):
         self.reply = "你好！<END>不应显示"
@@ -240,7 +247,7 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
                         self.reply = "编码相同，型号不同。\n\n## 来源\n\n- 旧来源 chunk_id: product-support-0079 — RRF：99"
                         text = self.text(await self.post("机场相机有哪些", model=model, stream=stream), stream)
                         self.assertEqual(text, "编码相同，型号不同。\n\n" + sources_markdown(rows))
-                        self.assertEqual(text.count("- ["), 5)
+                        self.assertEqual(text.count("来源：["), 5)
                         self.assertEqual(text.count(":~:text="), 5)
                         self.assertNotIn("chunk_id", text)
                         self.assertNotIn("product-support-", text)
@@ -254,7 +261,7 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
             {"name": "search_knowledge", "arguments": {"query": query}}]} for query in ("先查", "再查")]
         text = self.text(await self.post("查相机"))
         self.assertIn("最终相机", text)
-        self.assertIn("RRF：0.016000", text)
+        self.assertNotIn("RRF", text)
         self.assertIn("#:~:text=final", text)
         self.assertNotIn("产品支持", text)
 
@@ -279,8 +286,25 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         text = self.text(await self.post("全部相机", stream=True), True)
         self.assertIn("第二款相机", text)
         self.assertIn("#:~:text=next", text)
-        self.assertEqual(text.count("- ["), 2)
+        self.assertEqual(text.count("来源：["), 2)
         self.assertNotIn("RRF", text)
+
+    async def test_exhausted_tool_budget_never_shows_leaked_tool_markup(self):
+        self.intent["agent"] = "knowledge_agent"
+        search = {"name": "search_knowledge", "arguments": {"query": "错误码"}}
+        markup = ('<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="search_knowledge">\n'
+                  '</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>')
+        for final, expected in ((markup, "无法给出完整回答"), ("结论正文。\n\n" + markup, "结论正文。")):
+            self.calls.clear()
+            self.decisions = [{"response_type": "tool_call", "content": "", "tool_calls": [search, search]}
+                              for _ in range(4)] + [{"response_type": "chat", "content": final, "tool_calls": []}]
+            text = self.text(await self.post("当前有哪些错误码", model="remote-test"))
+            self.assertIn(expected, text)
+            self.assertNotIn("DSML", text)
+            self.assertEqual(text.count("来源："), 0 if expected == "无法给出完整回答" else 1)
+            last = self.calls[-1]
+            self.assertNotIn("tools", last)
+            self.assertIn("检索次数已用完", last["messages"][-1]["content"])
 
     async def test_model_query_rewrite_cannot_drop_explicit_user_field_values(self):
         self.intent["agent"] = "knowledge_agent"
@@ -319,7 +343,9 @@ class PublicChatTests(unittest.IsolatedAsyncioTestCase):
         response = await self.post("查机场")
         self.assertEqual(response.status_code, 502)
         self.assertIn("invalid_agent_intent", response.text)
-        self.assertEqual(len(self.calls), 1)
+        # Invalid output is retried once with a cleaned prompt, but never gains tools.
+        self.assertEqual(len(self.calls), 2)
+        self.assertFalse(any(self.tool_names(call) for call in self.calls))
 
     async def test_mixed_question_recovers_knowledge_after_intent_cache_loss(self):
         self.intent = {"agent": "database_agent", "knowledge_query": "M5TD 网关"}

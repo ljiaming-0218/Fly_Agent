@@ -80,6 +80,11 @@ class Settings(BaseModel):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_api_key: str = Field(default="", repr=False)
     deepseek_timeout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
+    # Separate connect timeout: "Connect timed out" is a network/proxy issue,
+    # independent of how long we wait for the model to answer.
+    deepseek_connect_timeout_seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+    # Set false to ignore HTTP(S)_PROXY and connect to DeepSeek directly.
+    deepseek_trust_env: bool = True
     deepseek_max_concurrent_requests: int = Field(default=8, ge=1)
     # One policy for local and DeepSeek answers; summaries always use DeepSeek.
     context_compaction_enabled: bool = True
@@ -408,6 +413,16 @@ def reject_nonfinite(value: str) -> Any:
     raise ValueError(f"JSON 不允许 {value}")
 
 
+# DeepSeek's internal tool-call markup, e.g. <｜｜DSML｜｜ calls>…</｜｜DSML｜｜ calls>.
+TOOL_MARKUP = re.compile(r"<[｜|]+\s*DSML\s*[｜|]+\s*calls\s*>.*?(?:</[｜|]+\s*DSML\s*[｜|]+\s*calls\s*>|$)", re.S)
+TOOL_MARKUP_TAG = re.compile(r"</?[｜|]+\s*DSML\s*[｜|]+[^>]*>")
+
+
+def strip_tool_markup(content: str) -> str:
+    """Remove tool-call markup a model wrote as text when no tools were offered."""
+    return TOOL_MARKUP_TAG.sub("", TOOL_MARKUP.sub("", content or "")).strip()
+
+
 def validate_json_object(content: str) -> dict[str, Any]:
     output = json.loads(content, parse_constant=reject_nonfinite)
     if not isinstance(output, dict):
@@ -528,10 +543,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     settings.minio_endpoint.strip(), settings.minio_access_key, settings.minio_secret_key,
                     settings.minio_bucket, settings.minio_public_url, settings.minio_secure)
             app.state.deepseek_slots = asyncio.Semaphore(settings.deepseek_max_concurrent_requests)
-            # trust_env lets HTTPS_PROXY reach the public API from an office network.
+            # trust_env lets HTTPS_PROXY reach the public API from an office network;
+            # DEEPSEEK_TRUST_ENV=false forces a direct connection when no proxy is needed.
             async with httpx.AsyncClient(
                 base_url=settings.deepseek_base_url,
-                timeout=httpx.Timeout(settings.deepseek_timeout_seconds, connect=10),
+                timeout=httpx.Timeout(settings.deepseek_timeout_seconds,
+                                      connect=settings.deepseek_connect_timeout_seconds),
+                trust_env=settings.deepseek_trust_env,
             ) as deepseek:
                 app.state.deepseek = deepseek
                 yield
@@ -782,24 +800,100 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             self.source_rows = source_rows or []
             self.usage = usage
 
-    async def classify_intent(body: CompletionRequest, request: Request, messages):
+    async def classify_intent(body: CompletionRequest, request: Request, messages,
+                              *, clean_retry: bool = False):
         """Supervisor inference uses the selected provider, with no business tools."""
         from chatui.capture import CapturedModelCall
 
         # Keep images and the ordinary conversation context: the supervisor's one
         # response both chooses the route and answers directly when route=super.
+        caller_text = ""
+        if messages and messages[0].role == "system":
+            caller_text = (messages[0].content or "").strip()
         history = agents.super.apply_system(messages)
-        output_note = ("\n调用方要求 JSON 对象：当 agent=super 时，content 必须是合法 JSON 对象的字符串。"
+        output_note = ("\n调用方要求 json 对象：当 agent=super 时，content 必须是合法 json 对象的字符串。"
                        if body.response_format is not None and body.response_format.type == "json_object" else "")
-        history[0] = history[0].model_copy(update={
-            "content": history[0].content + "\n\n" + agents.intent_prompt + "\nJSON schema："
-            + json_text(Intent.model_json_schema()) + output_note
-        })
+        # A caller's prompt spec may ask for Markdown headings, source lists or tables.
+        # Those rules belong inside the JSON `content` string, never around the object.
+        route_note = (
+            "\n\n【路由输出最高优先级】本次调用只输出一个合法 json 对象（agent、knowledge_query、content）。"
+            "调用方规范中关于来源、Markdown、标题、列表等输出格式的要求，只能体现在 content 字符串内部，"
+            "不得写在 json 之外；不要输出代码块标记或任何解释文字。"
+        )
+        if clean_retry:
+            system_content = (
+                agents.super.system_prompt + "\n\n" + agents.intent_prompt
+                + "\nJSON schema：" + json_text(Intent.model_json_schema()) + route_note)
+            if caller_text:
+                system_content += "\n\n【调用方规范（仅用于生成 content，严禁改变 JSON 结构）】\n" + caller_text
+            history[0] = history[0].model_copy(update={"content": system_content})
+        else:
+            history[0] = history[0].model_copy(update={
+                "content": history[0].content + "\n\n" + agents.intent_prompt
+                + "\nJSON schema：" + json_text(Intent.model_json_schema()) + output_note + route_note
+            })
         history = await prepare_context(body, request, history, None)
+        # Long Markdown answers with source lists in the history pull DeepSeek into
+        # continuing that style; under json_object mode this comes out as hundreds of
+        # whitespace tokens. A routing reminder placed after the history fixes it.
+        history.append(CompletionMessage(role="system", content=(
+            "现在只做路由：针对上面最后一条用户消息，输出一个 json 对象，字段为 agent、knowledge_query、content。"
+            "不要模仿历史回答的 Markdown 或来源列表格式；agent=super 时回答写在 content 字符串内。")))
+
+        def parse_intent(raw):
+            if not isinstance(raw, str):
+                return None
+            text = raw.strip()
+            fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.S | re.I)
+            if fenced:
+                text = fenced.group(1).strip()
+
+            def load(candidate):
+                try:
+                    data = json.loads(candidate)
+                except (ValueError, TypeError):
+                    return None
+                if not isinstance(data, dict):
+                    return None
+                # Models sometimes add commentary fields or rename `content`.
+                # Rebuild the strict Intent from known keys, dropping extras.
+                agent = data.get("agent")
+                if not isinstance(agent, str):
+                    return None
+                agent = agent.strip().lower()
+                aliases = {"chat": "super", "general": "super", "answer": "super",
+                           "db": "database_agent", "database": "database_agent",
+                           "db_agent": "database_agent", "knowledge": "knowledge_agent",
+                           "rag": "knowledge_agent", "web": "knowledge_agent"}
+                agent = aliases.get(agent, agent)
+                if agent not in ("super", "database_agent", "knowledge_agent"):
+                    return None
+                # Intent is strict: never turn a number/object into an answer string.
+                query = data.get("knowledge_query") or data.get("query")
+                if not isinstance(query, str):
+                    query = None
+                content = data.get("content") or data.get("answer") or data.get("reply")
+                if not isinstance(content, str):
+                    content = None
+                try:
+                    return Intent(agent=agent, knowledge_query=query, content=content)
+                except (ValueError, TypeError):
+                    return None
+
+            result = load(text)
+            if result is not None:
+                return result
+            start, end = text.find("{"), text.rfind("}")
+            if start >= 0 and end > start:
+                return load(text[start:end + 1])
+            return None
         remote = settings.deepseek_model and body.model == settings.deepseek_model
         schema = Intent.model_json_schema()
         budget = body.max_tokens if body.max_tokens is not None else (
             settings.num_predict if settings.num_predict is not None and settings.num_predict > 0 else 4096)
+        # The routing call may also write the whole answer for super. A tiny caller
+        # max_tokens would truncate the JSON before it closes and look like a bad route.
+        budget = max(budget, 4096)
         payload = {"model": settings.deepseek_model if remote else settings.model, "stream": False,
                    "messages": ([message.model_dump(exclude_none=True) for message in history] if remote
                                 else [message.to_ollama() for message in history])}
@@ -828,6 +922,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.wait_for(slots.acquire(), timeout=settings.queue_timeout_seconds)
         except TimeoutError as exc:
             raise GatewayError(503, "server_busy", "模型繁忙，暂无法识别意图") from exc
+        retry_clean = False
+        raw = ""
         capture = None
         try:
             if remote:
@@ -841,21 +937,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if response.status_code >= 400:
                     raise deepseek_error(response.status_code, response.content)
                 choice = response.json()["choices"][0]
-                if choice["finish_reason"] != "stop" or choice["message"].get("tool_calls"):
+                if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("tool_calls"):
                     raise ValueError("意图输出不完整")
                 raw = choice["message"]["content"]
             else:
                 envelope = await call_ollama(request, payload)
-                if envelope.get("done") is not True or envelope.get("done_reason", "stop") != "stop":
+                if envelope.get("done") is not True or envelope.get("done_reason", "stop") not in ("stop", "length"):
                     raise ValueError("意图输出不完整")
                 raw = envelope["message"]["content"]
-            intent = Intent.model_validate_json(raw)
+            intent = parse_intent(raw)
+            if intent is None:
+                raise ValueError("意图 JSON 无法解析")
             if intent.agent == "super" and body.stop is not None:
                 sequences = [body.stop] if isinstance(body.stop, str) else body.stop
                 positions = [intent.content.find(stop) for stop in sequences]
                 intent.content = intent.content[:min((p for p in positions if p >= 0), default=len(intent.content))]
-            if intent.agent == "super" and body.response_format is not None and body.response_format.type == "json_object":
-                validate_json_object(intent.content)
+            # The caller's json_object mode governs the wire envelope, not the
+            # Markdown answer carried in `content`. Validating this Markdown as a
+            # JSON object made super-route replies fail with invalid_agent_intent.
             usage = ((int(response.json().get("usage", {}).get("prompt_tokens", 0)),
                       int(response.json().get("usage", {}).get("completion_tokens", 0))) if remote else
                      (int(envelope.get("prompt_eval_count", 0)), int(envelope.get("eval_count", 0))))
@@ -865,11 +964,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except httpx.RequestError as exc:
             raise GatewayError(502, "model_unavailable", "无法连接模型") from exc
         except (ValueError, TypeError, KeyError, IndexError) as exc:
-            raise GatewayError(502, "invalid_agent_intent", "super_agent 未返回有效路由或回答，请重试") from exc
+            if clean_retry:
+                # DeepSeek occasionally answers the routing call with whitespace
+                # only. That is not a caller prompt conflict and a second strict
+                # prompt does not help; route the question through knowledge_agent
+                # instead of surfacing a 502 to the chat UI.
+                if not (raw or "").strip():
+                    index = last_user_index(messages)
+                    question = message_text(messages[index]) if index is not None else ""
+                    logger.warning("super intent returned blank content twice; "
+                                   "falling back to knowledge_agent route")
+                    return {"agent": "knowledge_agent", "knowledge_query": question,
+                            "content": None}, (0, 0)
+                raise GatewayError(502, "invalid_agent_intent", "super_agent 未返回有效路由或回答，请重试") from exc
+            logger.warning("invalid super intent, retrying with cleaned routing prompt: %s; raw=%s",
+                           exc, raw[:600].replace("\n", " "))
+            retry_clean = True
         finally:
             if capture is not None:
                 capture.finish()
             slots.release()
+        if retry_clean:
+            return await classify_intent(body, request, messages, clean_retry=True)
 
     async def build_agent_plan(body: CompletionRequest, request: Request) -> AgentPlan:
         if agents is None:
@@ -1370,7 +1486,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         citations = CitationSession()
         while True:
             tools = plan.tools if calls_used < 8 and context_chars < 60000 else []
-            content, calls, counts, reasoning = await decide(messages, tools)
+            # Without tools DeepSeek may still "call" them by writing its DSML markup as text.
+            round_messages = messages if tools else [*messages, CompletionMessage(role="system", content=(
+                "检索次数已用完，本轮不能再调用任何工具。请只根据上面已有的检索结果直接回答用户；"
+                "资料未覆盖的部分如实说明，不要输出工具调用。"))]
+            content, calls, counts, reasoning = await decide(round_messages, tools)
             totals[0] += counts[0]
             totals[1] += counts[1]
             if not calls and not searched:
@@ -1381,6 +1501,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "type": "function", "function": {"name": "search_knowledge",
                     "arguments": json_text({"query": question[:2000]})}})]
             if not calls:
+                content = strip_tool_markup(content)
+                if not content:
+                    # Nothing but leaked tool markup: no answer, so no sources either.
+                    return finished_reply(body, model, plan.prefix + (
+                        "根据现有检索结果无法给出完整回答。请换个问法，或提供更具体的信息（如六位错误码）后重试。"),
+                        None, tuple(totals), reasoning)
                 return finished_reply(body, model, plan.prefix + with_sources(content, citations.rows),
                                       None, tuple(totals), reasoning)
             if not tools or any(call.function.name != "search_knowledge" for call in calls):
@@ -1465,6 +1591,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 round_payload.pop("stream_options", None)
                 round_payload.pop("tools", None)
                 round_payload.pop("tool_choice", None)
+                # DeepSeek rejects json_object mode unless the prompt itself says "json".
+                # Intermediate tool-decision prompts are not the caller's final JSON answer.
+                round_payload.pop("response_format", None)
+                # Tool decisions must not inherit a tiny caller limit; otherwise the
+                # model can return neither a tool call nor answer text.
+                if int(round_payload.get("max_tokens") or 0) < 1024:
+                    round_payload["max_tokens"] = 4096
                 if round_tools:
                     round_payload["tools"] = [tool.model_dump() for tool in round_tools]
                 try:

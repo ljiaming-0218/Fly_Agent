@@ -56,7 +56,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("DJI O4", result["results"][0]["content"])
         self.assertEqual(result["results"][0]["source_url"], "https://example.com/source")
         self.assertEqual(set(result["results"][0]["ranks"]), {"dense", "bm25"})
-        self.assertIn(f'RRF：{result["results"][0]["rrf_score"]:.6f}', result["sources_markdown"])
+        self.assertNotIn("RRF", result["sources_markdown"])
         self.assertIn("source_label", result["results"][0])
         self.assertIn("source_text", result["results"][0])
         self.assertFalse({"title", "source_locator", "source_deep_url", "source_link_status"}
@@ -102,6 +102,25 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(first["results"] + second["results"]), 3)
         empty = await self.search.search("不存在的章节", mode="list", chapter="unknown")
         self.assertEqual(empty["results"], [])
+
+    async def test_unscoped_list_never_pages_through_other_chapters(self):
+        pointer, manifest, records, bm25 = active_release(self.settings)
+        records = deepcopy(records)
+        for record, chapter in zip(records, ("设备管理", "AI目标识别", "AI目标识别")):
+            record["chapter"] = chapter
+        with patch("rag.knowledge.search.active_release", return_value=(pointer, manifest, records, bm25)):
+            inferred = await self.search.search("设备管理", mode="list")
+            unknown = await self.search.search("全部支持的型号", mode="list")
+        self.assertEqual({r["chapter"] for r in inferred["results"]}, {"设备管理"})
+        self.assertEqual(inferred["total"], 1)
+        self.assertEqual((unknown["status"], unknown["results"]), ("chapter_required", []))
+        self.assertEqual(unknown["chapters"], ["设备管理", "AI目标识别"])
+
+    async def test_guessed_chapter_returns_the_real_chapter_names(self):
+        for mode in ("search", "list"):
+            result = await self.search.search("错误码列表", mode=mode, chapter="错误码总览")
+            self.assertEqual((result["status"], result["results"]), ("chapter_not_found", []))
+            self.assertTrue(result["chapters"])
 
     async def test_disabled_invalid_and_unpublished_are_readable(self):
         self.assertEqual((await self.search.search("  "))["status"], "invalid_query")

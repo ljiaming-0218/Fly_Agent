@@ -1,7 +1,6 @@
 """Source locators use original table text; citation scores belong to a query."""
 
 from collections import defaultdict
-import math
 import re
 from urllib.parse import quote, urldefrag, urlsplit
 
@@ -95,32 +94,61 @@ def source_link(record: dict) -> str:
     return url
 
 
+SOURCE_DOCUMENT = "DJI 上云 API 文档"
+
+
+def source_path(row: dict) -> str:
+    """文档 / 章节 / 小节[ / 表n 第m行], mirroring the error-code "文件 / 工作表 / 第n行" line."""
+    parts = [SOURCE_DOCUMENT]
+    for value in [row.get("chapter"), *(row.get("heading_path") or [])]:
+        value = normalized(str(value)) if value else ""
+        if value and value not in parts:
+            parts.append(value)
+    label = normalized(row.get("source_label") or source_label(row))
+    if label and label not in parts:
+        parts.append(label)
+    if row.get("table_no") and row.get("row_start"):
+        start, end = row["row_start"], row.get("row_end") or row["row_start"]
+        parts.append(f"表{row['table_no']} 第{start}行" if start == end else f"表{row['table_no']} 第{start}-{end}行")
+    return " / ".join(parts)
+
+
 def sources_markdown(rows: list[dict]) -> str:
-    lines = []
+    # rrf_score stays in the results for ranking/debugging; it is not shown to users.
+    entries = {}
     seen = set()
     for row in rows:
         identifier = row["chunk_id"]
         if identifier in seen:
             continue
         seen.add(identifier)
-        label = row.get("source_label") or source_label(row)
-        label = re.sub(r"([\\\[\]])", r"\\\1", normalized(label))
         url = source_link(row)
         # Keep Markdown delimiters out of a destination, including old page URLs.
         url = url.replace(" ", "%20").replace("(", "%28").replace(")", "%29").replace("<", "%3C").replace(">", "%3E")
-        item = f"- [{label}]({url})" if urlsplit(url).scheme in ("http", "https") else f"- {label}"
-        score = row.get("rrf_score")
-        if isinstance(score, (int, float)) and not isinstance(score, bool) and math.isfinite(score):
-            item += f" — RRF：{score:.6f}"
-        if not row.get("source_text"):
-            item += "（原文无法唯一定位，链接至" + ("章节" if row.get("source_anchor") else "页面") + "）"
-        lines.append(item)
-    return "## 来源\n\n" + "\n".join(lines) if lines else ""
+        linked = urlsplit(url).scheme in ("http", "https")
+        note = "" if row.get("source_text") else (
+            "（原文无法唯一定位，链接至" + ("章节" if row.get("source_anchor") else "页面") + "）")
+        # Several chunks of one section share a path: one line, extra links as 片段n.
+        entry = entries.setdefault(source_path(row), {"urls": [], "note": note})
+        if linked and url not in entry["urls"]:
+            entry["urls"].append(url)
+    lines = []
+    for path, entry in entries.items():
+        text = re.sub(r"([\\\[\]])", r"\\\1", path)
+        urls = entry["urls"]
+        line = "来源：" + (f"[{text}]({urls[0]})" if urls else text)
+        if len(urls) > 1:
+            line += "（" + "、".join(f"[片段{n}]({u})" for n, u in enumerate(urls[1:], 2)) + "）"
+        lines.append(line + entry["note"])
+    # Blank lines keep one source per line in Markdown renderers.
+    return "\n\n".join(lines)
 
 
 def with_sources(content: str, rows: list[dict]) -> str:
     """Replace a model's trailing citation list with the retrieved rows verbatim."""
     content = re.split(r"(?m)^\s*(?:#{1,6}\s*)?(?:\*\*)?来源(?:\*\*)?\s*[：:]?\s*$", content, maxsplit=1)[0]
+    # Models may imitate earlier replies and append their own "来源：…" lines.
+    content = re.sub(r"(?:\n\s*(?:\*\*)?来源(?:\*\*)?[：:][^\n]*)+\s*$", "", content)
     for row in rows:
         identifier = re.escape(row["chunk_id"])
         content = re.sub(r"(?<![\w-])(?:chunk_id\s*[：:]\s*)?(?:\*\*)?" + identifier + r"(?:\*\*)?(?![\w-])", "", content)
